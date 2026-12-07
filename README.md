@@ -17,7 +17,9 @@ vs. ~50–100 MB for the Python + `oci` SDK equivalent. No `oci` CLI needed.
 5. Launches the instance, rotating across ADs, with exponential backoff
    (30s → cap, default 150s) on the expected "Out of host capacity" 500 error.
 6. Waits for RUNNING, then prints the public IP + SSH command.
-7. Optionally posts a Discord embed on success/failure.
+7. Keeps resizing up to `OCPUS` / `MEMORY_GB` in the background until capacity
+   allows, so it can start at 1 OCPU / 6 GB and end at the free-tier cap.
+8. Optionally posts a Discord embed on success/failure.
 
 It uses the OCI **Signature Version 1** auth (RSA-SHA256) implemented directly
 — no external OCI SDK, no `oci` CLI.
@@ -50,8 +52,10 @@ Edit the `set` lines in `run.cmd` (or export env vars before `run.sh`):
 
 | Env var | Default | Meaning |
 |---|---|---|
-| `OCPUS` | `1` | OCPU count (free-tier max 2, hard-capped) |
-| `MEMORY_GB` | `12` | RAM GB (free-tier max 12, hard-capped) |
+| `START_OCPUS` | `1` | OCPUs to launch with; grown to `OCPUS` after launch |
+| `START_MEMORY_GB` | `6` | RAM GB to launch with; grown to `MEMORY_GB` after launch |
+| `OCPUS` | `2` | Target OCPU count after launch (free-tier max 2) |
+| `MEMORY_GB` | `12` | Target RAM GB after launch (free-tier max 12) |
 | `DISPLAY_NAME` | `free-arm` | Instance display name |
 | `OS_NAME` / `OS_VERSION` | `Canonical Ubuntu` / `22.04` | Image filter |
 | `BOOT_VOLUME_SIZE_GB` | `50` | Boot volume size |

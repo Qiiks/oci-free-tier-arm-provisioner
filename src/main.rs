@@ -15,7 +15,9 @@ use sha2::{Digest, Sha256};
 // ─── Configuration ─────────────────────────────────────────────────────────
 
 fn env_shape() -> String {
-    let s = std::env::var("SHAPE").unwrap_or_else(|_| "arm".to_string()).to_lowercase();
+    let s = std::env::var("SHAPE")
+        .unwrap_or_else(|_| "arm".to_string())
+        .to_lowercase();
     match s.as_str() {
         "micro" | "e2.1.micro" | "vm.standard.e2.1.micro" => "VM.Standard.E2.1.Micro".to_string(),
         _ => "VM.Standard.A1.Flex".to_string(),
@@ -105,7 +107,10 @@ fn load_config() -> Result<OciConfig, String> {
             tenancy: std::env::var("OCI_CLI_TENANCY").unwrap_or_default(),
             region: std::env::var("OCI_CLI_REGION").unwrap_or_default(),
         };
-        if std::env::var("OCI_CLI_KEY_CONTENT").unwrap_or_default().is_empty() {
+        if std::env::var("OCI_CLI_KEY_CONTENT")
+            .unwrap_or_default()
+            .is_empty()
+        {
             return Err("OCI_CLI_KEY_CONTENT is required when using OCI_CLI_* env config".into());
         }
         for (name, val) in [
@@ -122,8 +127,12 @@ fn load_config() -> Result<OciConfig, String> {
     }
 
     let config_path = expand_home(&env_str("OCI_CONFIG_FILE", "~/.oci/config"));
-    let content = std::fs::read_to_string(&config_path)
-        .map_err(|e| format!("OCI config not found at {}: {}\nRun: oci setup config", config_path, e))?;
+    let content = std::fs::read_to_string(&config_path).map_err(|e| {
+        format!(
+            "OCI config not found at {}: {}\nRun: oci setup config",
+            config_path, e
+        )
+    })?;
 
     let mut map = std::collections::HashMap::new();
     let mut in_default = false;
@@ -317,7 +326,9 @@ impl ApiError {
         if matches!(status, 502 | 503 | 504) {
             return true;
         }
-        if status == 500 && (msg.contains("internal") || msg.contains("timeout") || msg.contains("temporary")) {
+        if status == 500
+            && (msg.contains("internal") || msg.contains("timeout") || msg.contains("temporary"))
+        {
             return true;
         }
         matches!(self, ApiError::Transport(_))
@@ -351,7 +362,9 @@ fn pct_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len() * 3);
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(b as char)
+            }
             _ => out.push_str(&format!("%{:02X}", b)),
         }
     }
@@ -361,7 +374,11 @@ fn pct_encode(s: &str) -> String {
 fn extract_message(body: &str) -> String {
     serde_json::from_str::<serde_json::Value>(body)
         .ok()
-        .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(|s| s.to_string()))
+        .and_then(|v| {
+            v.get("message")
+                .and_then(|m| m.as_str())
+                .map(|s| s.to_string())
+        })
         .unwrap_or_else(|| body.to_string())
 }
 
@@ -401,15 +418,29 @@ fn make_request(
             let req = match method {
                 "POST" => a.post(&url),
                 "PUT" => a.put(&url),
-                _ => return Err(ApiError::Other(format!("{} with body not supported", method))),
+                _ => {
+                    return Err(ApiError::Other(format!(
+                        "{} with body not supported",
+                        method
+                    )))
+                }
             };
             let mut req = req
                 .header("date", signed.date.as_str())
                 .header("authorization", signed.authorization.as_str())
                 .header("user-agent", UA)
-                .header("content-type", signed.content_type.as_deref().unwrap_or("application/json"))
-                .header("content-length", signed.content_length.as_deref().unwrap_or("0"))
-                .header("x-content-sha256", signed.x_content_sha256.as_deref().unwrap_or(""));
+                .header(
+                    "content-type",
+                    signed.content_type.as_deref().unwrap_or("application/json"),
+                )
+                .header(
+                    "content-length",
+                    signed.content_length.as_deref().unwrap_or("0"),
+                )
+                .header(
+                    "x-content-sha256",
+                    signed.x_content_sha256.as_deref().unwrap_or(""),
+                );
             for (k, v) in extra_headers {
                 req = req.header(*k, *v);
             }
@@ -419,7 +450,12 @@ fn make_request(
             let req = match method {
                 "GET" => a.get(&url),
                 "DELETE" => a.delete(&url),
-                _ => return Err(ApiError::Other(format!("{} without body not supported", method))),
+                _ => {
+                    return Err(ApiError::Other(format!(
+                        "{} without body not supported",
+                        method
+                    )))
+                }
             };
             let mut req = req
                 .header("date", signed.date.as_str())
@@ -440,11 +476,15 @@ fn make_request(
         .map_err(|e| ApiError::Transport(e.to_string()))?;
 
     if (200..300).contains(&status) {
-        serde_json::from_str(&text).map_err(|e| ApiError::Other(format!("invalid JSON from OCI: {}", e)))
+        serde_json::from_str(&text)
+            .map_err(|e| ApiError::Other(format!("invalid JSON from OCI: {}", e)))
     } else {
         let message = extract_message(&text);
         if message.is_empty() {
-            Err(ApiError::Http { status, message: format!("raw body: {}", &text[..text.len().min(500)]) })
+            Err(ApiError::Http {
+                status,
+                message: format!("raw body: {}", &text[..text.len().min(500)]),
+            })
         } else {
             Err(ApiError::Http { status, message })
         }
@@ -484,7 +524,10 @@ fn ensure_ssh_key(key_file: &Path) -> Result<String, String> {
         }
     }
 
-    log(&format!("No SSH key found at {}, generating...", key_file.display()));
+    log(&format!(
+        "No SSH key found at {}, generating...",
+        key_file.display()
+    ));
     if let Some(parent) = key_file.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -557,7 +600,9 @@ fn list_availability_domains(
         .map(|arr| arr.iter().filter_map(|a| get_str(a, "name")).collect())
         .unwrap_or_default();
     if names.is_empty() {
-        return Err(ApiError::Other("No availability domains found in compartment.".into()));
+        return Err(ApiError::Other(
+            "No availability domains found in compartment.".into(),
+        ));
     }
     Ok(names)
 }
@@ -634,7 +679,10 @@ fn wait_available(
             _ => sleep(Duration::from_secs(5)),
         }
     }
-    Err(ApiError::Other(format!("timed out waiting for {} to be AVAILABLE", what)))
+    Err(ApiError::Other(format!(
+        "timed out waiting for {} to be AVAILABLE",
+        what
+    )))
 }
 
 fn create_network(
@@ -660,13 +708,19 @@ fn create_network(
         for vcn in arr {
             if get_str(vcn, "lifecycleState").as_deref() == Some("AVAILABLE") {
                 vcn_id = get_str(vcn, "id").unwrap_or_default();
-                log(&format!("VCN '{}' already exists ({}), using it", vcn_name, vcn_id));
+                log(&format!(
+                    "VCN '{}' already exists ({}), using it",
+                    vcn_name, vcn_id
+                ));
                 break;
             }
         }
     }
     if vcn_id.is_empty() {
-        log(&format!("Creating VCN '{}' with CIDR {}...", vcn_name, vcn_cidr));
+        log(&format!(
+            "Creating VCN '{}' with CIDR {}...",
+            vcn_name, vcn_cidr
+        ));
         let vcn = make_request(
             signer,
             "POST",
@@ -774,7 +828,10 @@ fn create_network(
         }
     }
 
-    log(&format!("Creating public subnet '{}' with CIDR {}...", subnet_name, subnet_cidr));
+    log(&format!(
+        "Creating public subnet '{}' with CIDR {}...",
+        subnet_name, subnet_cidr
+    ));
     let subnet = make_request(
         signer,
         "POST",
@@ -797,7 +854,10 @@ fn create_network(
         &format!("/{}/subnets/{}", API_VERSION, subnet_id),
         "subnet",
     )?;
-    log(&format!("Subnet created: {}", get_str(&subnet, "id").unwrap_or_default()));
+    log(&format!(
+        "Subnet created: {}",
+        get_str(&subnet, "id").unwrap_or_default()
+    ));
     Ok(subnet)
 }
 
@@ -809,7 +869,10 @@ fn get_latest_image(
     os_version: &str,
     shape: &str,
 ) -> Result<serde_json::Value, ApiError> {
-    log(&format!("Discovering latest {} {} image for {}...", os_name, os_version, shape));
+    log(&format!(
+        "Discovering latest {} {} image for {}...",
+        os_name, os_version, shape
+    ));
     let mut query = vec![
         ("compartmentId", compartment),
         ("operatingSystem", os_name),
@@ -829,7 +892,10 @@ fn get_latest_image(
     let mut arr = v.as_array().cloned().unwrap_or_default();
 
     if arr.is_empty() {
-        warn(&format!("No {} {} image found, trying any {} version...", os_name, os_version, os_name));
+        warn(&format!(
+            "No {} {} image found, trying any {} version...",
+            os_name, os_version, os_name
+        ));
         query = vec![
             ("compartmentId", compartment),
             ("shape", shape),
@@ -854,8 +920,14 @@ fn get_latest_image(
             os_name, shape
         ))
     })?;
-    log(&format!("Found image: {}", get_str(&image, "displayName").unwrap_or_default()));
-    log(&format!("  OCID: {}", get_str(&image, "id").unwrap_or_default()));
+    log(&format!(
+        "Found image: {}",
+        get_str(&image, "displayName").unwrap_or_default()
+    ));
+    log(&format!(
+        "  OCID: {}",
+        get_str(&image, "id").unwrap_or_default()
+    ));
     log(&format!(
         "  OS: {} {}",
         get_str(&image, "operatingSystem").unwrap_or_default(),
@@ -875,7 +947,10 @@ fn check_existing_instance(
         "GET",
         iaas_host,
         &format!("/{}/instances", API_VERSION),
-        &[("compartmentId", compartment), ("displayName", display_name)],
+        &[
+            ("compartmentId", compartment),
+            ("displayName", display_name),
+        ],
         None,
         &[],
     )?;
@@ -908,7 +983,10 @@ fn launch_instance(
 ) -> Result<serde_json::Value, ApiError> {
     let retry_token = format!(
         "{:x}",
-        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
     );
     let mut body = serde_json::json!({
         "displayName": display_name,
@@ -968,7 +1046,10 @@ fn wait_for_running(
     iaas_host: &str,
     instance_id: &str,
 ) -> Result<serde_json::Value, ApiError> {
-    log(&format!("Waiting for instance {} to reach RUNNING state...", instance_id));
+    log(&format!(
+        "Waiting for instance {} to reach RUNNING state...",
+        instance_id
+    ));
     loop {
         let inst = get_instance(signer, iaas_host, instance_id)?;
         let state = get_str(&inst, "lifecycleState").unwrap_or_default();
@@ -1029,11 +1110,145 @@ fn get_instance_ip(
     (None, None)
 }
 
+fn shape_config_of(instance: &serde_json::Value) -> (f64, f64) {
+    let config = instance.get("shapeConfig");
+    let ocpus = config
+        .and_then(|c| c.get("ocpus"))
+        .and_then(serde_json::Value::as_f64);
+    let memory = config
+        .and_then(|c| c.get("memoryInGBs"))
+        .and_then(serde_json::Value::as_f64);
+    (ocpus.unwrap_or(0.0), memory.unwrap_or(0.0))
+}
+
+fn update_instance_shape(
+    signer: &OciSigner,
+    iaas_host: &str,
+    instance_id: &str,
+    ocpus: f64,
+    memory_gb: f64,
+) -> Result<serde_json::Value, ApiError> {
+    make_request(
+        signer,
+        "PUT",
+        iaas_host,
+        &format!("/{}/instances/{}", API_VERSION, instance_id),
+        &[],
+        Some(serde_json::json!({
+            "shapeConfig": { "ocpus": ocpus, "memoryInGBs": memory_gb },
+        })),
+        &[],
+    )
+}
+
+/// Everything `grow_to_target` needs about the instance it is resizing.
+struct GrowSpec<'a> {
+    signer: &'a OciSigner,
+    iaas_host: &'a str,
+    compartment: &'a str,
+    instance_id: &'a str,
+    display_name: &'a str,
+    shape: &'a str,
+    webhook: &'a str,
+    from: (f64, f64),
+    to: (f64, f64),
+}
+
+/// Resizes an existing instance up to `to`, retrying capacity errors forever.
+fn grow_to_target(spec: &GrowSpec<'_>) {
+    if spec.shape == "VM.Standard.E2.1.Micro"
+        || (spec.from.0 >= spec.to.0 && spec.from.1 >= spec.to.1)
+    {
+        return;
+    }
+    let initial_backoff = env_i64("INITIAL_BACKOFF", 30).max(15);
+    let max_backoff = env_i64("MAX_BACKOFF", 300).max(initial_backoff);
+
+    log("");
+    log(&format!(
+        "--- Growing instance from {} OCPU / {} GB to {} OCPU / {} GB ---",
+        spec.from.0, spec.from.1, spec.to.0, spec.to.1
+    ));
+
+    let mut backoff = initial_backoff;
+    let mut attempt: u64 = 0;
+
+    loop {
+        attempt += 1;
+        log(&format!(
+            "Grow attempt {} — target {} OCPU / {} GB, backoff: {}s",
+            attempt, spec.to.0, spec.to.1, backoff
+        ));
+
+        match update_instance_shape(
+            spec.signer,
+            spec.iaas_host,
+            spec.instance_id,
+            spec.to.0,
+            spec.to.1,
+        ) {
+            Ok(_) => {
+                let (pub_ip, _) = get_instance_ip(
+                    spec.signer,
+                    spec.iaas_host,
+                    spec.compartment,
+                    spec.instance_id,
+                );
+                let mut msg = format!(
+                    "Instance '{}' grown to {} OCPU / {} GB\n  Instance ID: {}\n",
+                    spec.display_name, spec.to.0, spec.to.1, spec.instance_id
+                );
+                if let Some(ip) = &pub_ip {
+                    msg.push_str(&format!("  Public IP: {}\n  SSH: ssh ubuntu@{}\n", ip, ip));
+                }
+                log(&msg);
+                notify(&msg, true, spec.webhook);
+                return;
+            }
+            Err(e) if e.is_retryable() => {
+                warn(&format!(
+                    "Grow retryable error (HTTP {}): {}",
+                    e.status(),
+                    e.message()
+                ));
+                log(&format!(
+                    "Sleeping {}s before next grow attempt...",
+                    backoff
+                ));
+                sleep(Duration::from_secs(backoff as u64));
+                let jitter = (SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .subsec_nanos()
+                    % 11) as i64;
+                backoff = ((backoff as f64 * 1.5) as i64)
+                    .saturating_add(jitter)
+                    .min(max_backoff);
+                if backoff < initial_backoff {
+                    backoff = initial_backoff;
+                }
+            }
+            Err(e) => {
+                warn(&format!(
+                    "Cannot resize (HTTP {}): {} — keeping {} OCPU / {} GB",
+                    e.status(),
+                    e.message(),
+                    spec.from.0,
+                    spec.from.1
+                ));
+                return;
+            }
+        }
+    }
+}
+
 // ─── Main ──────────────────────────────────────────────────────────────────
 
 fn main() {
-    let ocpus = env_f64("OCPUS", 1.0).min(MAX_OCPUS);
-    let memory_gb = env_f64("MEMORY_GB", 12.0).min(MAX_MEMORY_GB);
+    let target_ocpus = env_f64("OCPUS", MAX_OCPUS).clamp(0.1, MAX_OCPUS);
+    let target_memory_gb = env_f64("MEMORY_GB", MAX_MEMORY_GB).clamp(1.0, MAX_MEMORY_GB);
+    let ocpus = env_f64("START_OCPUS", 1.0).clamp(0.1, target_ocpus);
+    let memory_gb = env_f64("START_MEMORY_GB", 6.0).clamp(1.0, target_memory_gb);
     let display_name = env_str("DISPLAY_NAME", "free-arm");
     let ssh_key_file = expand_home(&env_str("SSH_KEY_FILE", "~/.ssh/id_rsa"));
     let shape = env_shape();
@@ -1055,8 +1270,11 @@ fn main() {
     log("============================================================");
     log(&format!("Shape:        {}", shape));
     if shape != "VM.Standard.E2.1.Micro" {
-        log(&format!("OCPUs:        {} (max {})", ocpus, MAX_OCPUS));
-        log(&format!("Memory:       {} GB (max {})", memory_gb, MAX_MEMORY_GB));
+        log(&format!("Launch at:    {} OCPU, {} GB", ocpus, memory_gb));
+        log(&format!(
+            "Grow to:      {} OCPU, {} GB when capacity allows",
+            target_ocpus, target_memory_gb
+        ));
     }
     log(&format!("Display name: {}", display_name));
     log(&format!("OS:           {} {}", os_name, os_version));
@@ -1105,7 +1323,10 @@ fn main() {
     let ads = match list_availability_domains(&signer, &identity_host, &compartment) {
         Ok(a) => a,
         Err(e) => {
-            error(&format!("Failed to list availability domains: {}", e.message()));
+            error(&format!(
+                "Failed to list availability domains: {}",
+                e.message()
+            ));
             exit(1);
         }
     };
@@ -1133,7 +1354,14 @@ fn main() {
     };
     let subnet_id = get_str(&subnet, "id").unwrap_or_default();
 
-    let image = match get_latest_image(&signer, &iaas_host, &compartment, &os_name, &os_version, &shape) {
+    let image = match get_latest_image(
+        &signer,
+        &iaas_host,
+        &compartment,
+        &os_name,
+        &os_version,
+        &shape,
+    ) {
         Ok(i) => i,
         Err(e) => {
             error(&format!("Failed to discover image: {}", e.message()));
@@ -1142,11 +1370,15 @@ fn main() {
     };
     let image_id = get_str(&image, "id").unwrap_or_default();
 
-    if let Ok(Some(existing)) = check_existing_instance(&signer, &iaas_host, &compartment, &display_name)
+    if let Ok(Some(existing)) =
+        check_existing_instance(&signer, &iaas_host, &compartment, &display_name)
     {
         let existing_id = get_str(&existing, "id").unwrap_or_default();
         let state = get_str(&existing, "lifecycleState").unwrap_or_default();
-        log(&format!("Instance '{}' already exists: {}", display_name, existing_id));
+        log(&format!(
+            "Instance '{}' already exists: {}",
+            display_name, existing_id
+        ));
         log(&format!("  State: {}", state));
         let (pub_ip, priv_ip) = get_instance_ip(&signer, &iaas_host, &compartment, &existing_id);
         if let Some(ip) = &pub_ip {
@@ -1155,6 +1387,18 @@ fn main() {
         if let Some(ip) = &priv_ip {
             log(&format!("  Private IP: {}", ip));
         }
+        let (current_ocpus, current_memory) = shape_config_of(&existing);
+        grow_to_target(&GrowSpec {
+            signer: &signer,
+            iaas_host: &iaas_host,
+            compartment: &compartment,
+            instance_id: &existing_id,
+            display_name: &display_name,
+            shape: &shape,
+            webhook: &discord_webhook,
+            from: (current_ocpus, current_memory),
+            to: (target_ocpus, target_memory_gb),
+        });
         notify(
             &format!(
                 "Instance '{}' already exists (state: {}). IP: {}",
@@ -1166,7 +1410,10 @@ fn main() {
             &discord_webhook,
         );
         if sleep_after_success > 0 {
-            log(&format!("Sleeping {}s to keep container alive...", sleep_after_success));
+            log(&format!(
+                "Sleeping {}s to keep container alive...",
+                sleep_after_success
+            ));
             sleep(Duration::from_secs(sleep_after_success as u64));
         }
         return;
@@ -1177,9 +1424,16 @@ fn main() {
         log("DRY RUN — would launch with:");
         log(&format!("  Shape:       {}", shape));
         if shape != "VM.Standard.E2.1.Micro" {
-            log(&format!("  Config:      {} OCPU, {} GB", ocpus, memory_gb));
+            log(&format!("  Launch at:   {} OCPU, {} GB", ocpus, memory_gb));
+            log(&format!(
+                "  Grow to:     {} OCPU, {} GB",
+                target_ocpus, target_memory_gb
+            ));
         }
-        log(&format!("  SSH key:     {}...", &ssh_pub_key[..ssh_pub_key.len().min(40)]));
+        log(&format!(
+            "  SSH key:     {}...",
+            &ssh_pub_key[..ssh_pub_key.len().min(40)]
+        ));
         return;
     }
 
@@ -1191,12 +1445,18 @@ fn main() {
     loop {
         attempt += 1;
         if max_retries > 0 && attempt as i64 > max_retries {
-            error(&format!("Reached max retries ({}). Giving up.", max_retries));
+            error(&format!(
+                "Reached max retries ({}). Giving up.",
+                max_retries
+            ));
             exit(1);
         }
 
         let ad = &ads[((attempt - 1) as usize) % ads.len()];
-        log(&format!("Attempt {} — AD: {}, backoff: {}s", attempt, ad, backoff));
+        log(&format!(
+            "Attempt {} — AD: {}, backoff: {}s",
+            attempt, ad, backoff
+        ));
 
         match launch_instance(
             &signer,
@@ -1216,10 +1476,13 @@ fn main() {
             Ok(instance) => {
                 let instance_id = get_str(&instance, "id").unwrap_or_default();
                 log(&format!("SUCCESS! Instance launched: {}", instance_id));
-                log(&format!("  State: {}", get_str(&instance, "lifecycleState").unwrap_or_default()));
+                log(&format!(
+                    "  State: {}",
+                    get_str(&instance, "lifecycleState").unwrap_or_default()
+                ));
 
                 match wait_for_running(&signer, &iaas_host, &instance_id) {
-                    Ok(_running) => {
+                    Ok(running) => {
                         let (pub_ip, priv_ip) =
                             get_instance_ip(&signer, &iaas_host, &compartment, &instance_id);
                         let mut msg = format!("Instance '{}' is RUNNING!\n", display_name);
@@ -1233,8 +1496,23 @@ fn main() {
                         }
                         log(&msg);
                         notify(&msg, true, &discord_webhook);
+                        let (launched_ocpus, launched_memory) = shape_config_of(&running);
+                        grow_to_target(&GrowSpec {
+                            signer: &signer,
+                            iaas_host: &iaas_host,
+                            compartment: &compartment,
+                            instance_id: &instance_id,
+                            display_name: &display_name,
+                            shape: &shape,
+                            webhook: &discord_webhook,
+                            from: (launched_ocpus, launched_memory),
+                            to: (target_ocpus, target_memory_gb),
+                        });
                         if sleep_after_success > 0 {
-                            log(&format!("Sleeping {}s to keep container alive...", sleep_after_success));
+                            log(&format!(
+                                "Sleeping {}s to keep container alive...",
+                                sleep_after_success
+                            ));
                             sleep(Duration::from_secs(sleep_after_success as u64));
                         }
                         return;
@@ -1242,7 +1520,10 @@ fn main() {
                     Err(e) => {
                         error("Instance did not reach RUNNING state.");
                         notify(
-                            &format!("Instance launched but failed to reach RUNNING state: {}", e.message()),
+                            &format!(
+                                "Instance launched but failed to reach RUNNING state: {}",
+                                e.message()
+                            ),
                             false,
                             &discord_webhook,
                         );
@@ -1252,7 +1533,11 @@ fn main() {
             }
             Err(e) => {
                 if e.is_non_retryable() {
-                    error(&format!("Non-retryable error (HTTP {}): {}", e.status(), e.message()));
+                    error(&format!(
+                        "Non-retryable error (HTTP {}): {}",
+                        e.status(),
+                        e.message()
+                    ));
                     error("Fix the configuration and try again.");
                     notify(
                         &format!("Non-retryable error: {}", e.message()),
@@ -1267,18 +1552,32 @@ fn main() {
                         warn(&format!("Rate limited (429). Backing off to {}s", next));
                         backoff = next;
                     } else {
-                        warn(&format!("Retryable error (HTTP {}): {}", e.status(), e.message()));
+                        warn(&format!(
+                            "Retryable error (HTTP {}): {}",
+                            e.status(),
+                            e.message()
+                        ));
                     }
                     log(&format!("Sleeping {}s before next attempt...", backoff));
                     sleep(Duration::from_secs(backoff as u64));
-                    let jitter = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap().subsec_nanos() % 11) as i64;
-                    backoff = ((backoff as f64 * 1.5) as i64).saturating_add(jitter).min(max_backoff);
+                    let jitter = (SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .unwrap()
+                        .subsec_nanos()
+                        % 11) as i64;
+                    backoff = ((backoff as f64 * 1.5) as i64)
+                        .saturating_add(jitter)
+                        .min(max_backoff);
                     if backoff < initial_backoff {
                         backoff = initial_backoff;
                     }
                     continue;
                 }
-                error(&format!("Unexpected service error (HTTP {}): {}", e.status(), e.message()));
+                error(&format!(
+                    "Unexpected service error (HTTP {}): {}",
+                    e.status(),
+                    e.message()
+                ));
                 notify(
                     &format!("Unexpected error: {}", e.message()),
                     false,
@@ -1312,16 +1611,32 @@ mod tests {
     }
 
     #[test]
+    fn shape_config_of_reads_flex_shape() {
+        let inst = serde_json::json!({ "shapeConfig": { "ocpus": 1.0, "memoryInGBs": 6.0 } });
+        assert_eq!(shape_config_of(&inst), (1.0, 6.0));
+        assert_eq!(shape_config_of(&serde_json::json!({})), (0.0, 0.0));
+    }
+
+    #[test]
     fn retryable_classification() {
-        let cap = ApiError::Http { status: 500, message: "Out of host capacity".into() };
+        let cap = ApiError::Http {
+            status: 500,
+            message: "Out of host capacity".into(),
+        };
         assert!(cap.is_retryable());
         assert!(!cap.is_non_retryable());
 
-        let rl = ApiError::Http { status: 429, message: "Too many requests".into() };
+        let rl = ApiError::Http {
+            status: 429,
+            message: "Too many requests".into(),
+        };
         assert!(rl.is_retryable());
         assert!(rl.is_rate_limited());
 
-        let auth = ApiError::Http { status: 401, message: "NotAuthenticated".into() };
+        let auth = ApiError::Http {
+            status: 401,
+            message: "NotAuthenticated".into(),
+        };
         assert!(auth.is_non_retryable());
         assert!(!auth.is_retryable());
     }
